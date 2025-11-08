@@ -4,16 +4,10 @@ import { Shield } from "lucide-react";
 import { SiGithub, SiGoogle, SiApple } from "react-icons/si";
 
 interface LoginPageProps {
-  onLogin?: (provider: string) => void;
+  onLogin?: () => void;
 }
 
 export default function LoginPage({ onLogin }: LoginPageProps) {
-  const providers = [
-    { name: "GitHub", icon: SiGithub, id: "github" },
-    { name: "Google", icon: SiGoogle, id: "google" },
-    { name: "Apple", icon: SiApple, id: "apple" },
-  ];
-
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-background to-muted/20">
       <div className="w-full max-w-md space-y-8">
@@ -33,25 +27,28 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Welcome Back</CardTitle>
+            <CardTitle>Welcome</CardTitle>
             <CardDescription>
               Sign in to analyze your digital footprint and get AI-powered
               security recommendations
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {providers.map((provider) => (
-              <Button
-                key={provider.id}
-                variant="outline"
-                className="w-full h-12 justify-start gap-3"
-                onClick={() => onLogin?.(provider.id)}
-                data-testid={`button-login-${provider.id}`}
-              >
-                <provider.icon className="h-5 w-5" />
-                Continue with {provider.name}
-              </Button>
-            ))}
+            <Button
+              variant="outline"
+              className="w-full h-12 justify-start gap-3"
+              onClick={onLogin}
+              data-testid="button-login-continue"
+            >
+              <Shield className="h-5 w-5" />
+              Continue with Replit
+            </Button>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <SiGithub className="h-4 w-4" />
+              <SiGoogle className="h-4 w-4" />
+              <SiApple className="h-4 w-4" />
+              <span>Supports GitHub, Google, and Apple</span>
+            </div>
           </CardContent>
         </Card>
 

@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import { useToast } from "@/hooks/use-toast";
 import Header from "@/components/Header";
 import MetricCard from "@/components/MetricCard";
 import ScanForm from "@/components/ScanForm";
@@ -7,6 +11,7 @@ import AIRecommendations from "@/components/AIRecommendations";
 import BreachList from "@/components/BreachList";
 import { AlertTriangle, Shield, Database, ShieldCheck } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { Scan } from "@shared/schema";
 
 interface DashboardPageProps {
   user?: {
@@ -18,67 +23,73 @@ interface DashboardPageProps {
 }
 
 export default function DashboardPage({ user, onLogout }: DashboardPageProps) {
-  const [isScanning, setIsScanning] = useState(false);
-  const [hasScanned, setHasScanned] = useState(false);
+  const { toast } = useToast();
+  const [currentScan, setCurrentScan] = useState<Scan | null>(null);
+
+  const scanMutation = useMutation({
+    mutationFn: async (email: string) => {
+      const response = await apiRequest("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      return response;
+    },
+    onSuccess: (data: Scan) => {
+      setCurrentScan(data);
+      queryClient.invalidateQueries({ queryKey: ["/api/scans"] });
+      toast({
+        title: "Scan Complete",
+        description: `Found ${data.breachCount} breach${data.breachCount !== 1 ? 'es' : ''} for this email.`,
+      });
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Scan Failed",
+        description: error.message || "Failed to complete scan. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleScan = (email: string) => {
-    console.log("Scanning email:", email);
-    setIsScanning(true);
-    setTimeout(() => {
-      setIsScanning(false);
-      setHasScanned(true);
-    }, 2000);
+    scanMutation.mutate(email);
   };
 
-  const mockBreaches = [
-    {
-      id: "1",
-      name: "LinkedIn",
-      domain: "linkedin.com",
-      breachDate: "2021-06-22",
-      dataClasses: ["Email addresses", "Phone numbers", "Usernames"],
-      pwnCount: 700000000,
-      description:
-        "In June 2021, data allegedly belonging to 700M LinkedIn users was posted for sale on a dark web forum.",
-    },
-    {
-      id: "2",
-      name: "Adobe",
-      domain: "adobe.com",
-      breachDate: "2013-10-04",
-      dataClasses: ["Email addresses", "Passwords", "Usernames"],
-      pwnCount: 152445165,
-      description:
-        "In October 2013, 153 million Adobe accounts were breached with each containing an internal ID, username, email, encrypted password and a password hint in plain text.",
-    },
-  ];
+  const hasScanned = !!currentScan;
+  const breaches = currentScan?.breaches || [];
+  const aiRecommendations = currentScan?.aiRecommendations || [];
+  const riskScore = currentScan?.riskScore || 0;
+  const breachCount = currentScan?.breachCount || 0;
 
-  const mockRecommendations = [
-    {
-      id: "1",
-      title: "Enable Two-Factor Authentication",
-      description:
-        "Your email was found in 2 breaches. Risk level: High. Immediate action required.",
-      priority: "high" as const,
-      steps: [
-        "Go to your email provider's security settings",
-        "Enable 2FA using an authenticator app (Google Authenticator, Authy)",
-        "Save backup codes in a secure location",
-        "Remove any unused app passwords",
-      ],
-    },
-    {
-      id: "2",
-      title: "Update Weak Passwords",
-      description:
-        "Pattern analysis detected potentially weak passwords on 3 accounts.",
-      priority: "medium" as const,
-      steps: [
-        "Use a password manager to generate strong passwords",
-        "Update passwords for: LinkedIn, Adobe, old forum account",
-        "Ensure each password is unique (no reuse)",
-      ],
-    },
+  // Calculate secured data percentage
+  const totalData = 10; // Assume 10 data points for demo
+  const securedData = Math.max(0, totalData - breachCount);
+  const securedPercent = Math.round((securedData / totalData) * 100);
+
+  // Categorize data for risk breakdown
+  const dataInDanger = breaches
+    .filter((b) => b.dataClasses?.some((dc: string) => dc.toLowerCase().includes("password")))
+    .map((b) => ({ name: `${b.name} breach`, severity: "critical" as const }));
+
+  const potentiallyAtRisk = breaches
+    .filter((b) => !b.dataClasses?.some((dc: string) => dc.toLowerCase().includes("password")))
+    .map((b) => ({ name: `${b.name} exposure`, severity: "warning" as const }));
+
+  const securedDataItems = [
+    { name: "2FA enabled accounts", severity: "secure" as const },
+    { name: "Private social profiles", severity: "secure" as const },
   ];
 
   return (
@@ -99,38 +110,38 @@ export default function DashboardPage({ user, onLogout }: DashboardPageProps) {
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             <MetricCard
               title="Breaches Found"
-              value={2}
+              value={breachCount}
               icon={AlertTriangle}
-              variant="danger"
-              description="Across 2 services"
+              variant={breachCount > 0 ? "danger" : "success"}
+              description={breachCount > 0 ? "Immediate attention required" : "No breaches detected"}
             />
             <MetricCard
               title="Risk Score"
-              value={67}
+              value={riskScore}
               icon={Shield}
-              variant="warning"
-              trend={{ value: 12, isPositive: false }}
+              variant={riskScore > 70 ? "danger" : riskScore > 40 ? "warning" : "success"}
             />
             <MetricCard
               title="Profiles Detected"
-              value={8}
+              value={breaches.length}
               icon={Database}
               variant="default"
             />
             <MetricCard
               title="Secured Data"
-              value="33%"
+              value={`${securedPercent}%`}
               icon={ShieldCheck}
               variant="success"
-              trend={{ value: 8, isPositive: true }}
             />
           </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-5">
           <div className="lg:col-span-2 space-y-6">
-            <ScanForm onScan={handleScan} isLoading={isScanning} />
-            {hasScanned && <AIRecommendations recommendations={mockRecommendations} />}
+            <ScanForm onScan={handleScan} isLoading={scanMutation.isPending} />
+            {hasScanned && aiRecommendations.length > 0 && (
+              <AIRecommendations recommendations={aiRecommendations} />
+            )}
           </div>
 
           <div className="lg:col-span-3 space-y-6">
@@ -158,25 +169,24 @@ export default function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
                 <TabsContent value="overview" className="space-y-6">
                   <RiskBreakdown
-                    dataInDanger={[
-                      { name: "Email in LinkedIn breach", severity: "critical" },
-                      { name: "Password in Adobe leak", severity: "critical" },
-                      { name: "Phone number exposed", severity: "critical" },
-                    ]}
-                    potentiallyAtRisk={[
-                      { name: "Old forum account", severity: "warning" },
-                      { name: "Weak password detected", severity: "warning" },
-                    ]}
-                    securedData={[
-                      { name: "2FA enabled on Gmail", severity: "secure" },
-                      { name: "Strong GitHub password", severity: "secure" },
-                      { name: "Private social profiles", severity: "secure" },
-                    ]}
+                    dataInDanger={dataInDanger}
+                    potentiallyAtRisk={potentiallyAtRisk}
+                    securedData={securedDataItems}
                   />
                 </TabsContent>
 
                 <TabsContent value="breaches">
-                  <BreachList breaches={mockBreaches} />
+                  <BreachList 
+                    breaches={breaches.map((b: any, idx: number) => ({
+                      id: String(idx),
+                      name: b.Name,
+                      domain: b.Domain,
+                      breachDate: b.BreachDate,
+                      dataClasses: b.DataClasses || [],
+                      pwnCount: b.PwnCount || 0,
+                      description: b.Description || "",
+                    }))} 
+                  />
                 </TabsContent>
               </Tabs>
             )}

@@ -1,43 +1,44 @@
-import { useState } from "react";
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAuth } from "@/hooks/useAuth";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
 import NotFound from "@/pages/not-found";
 
 function Router() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [user, setUser] = useState<{
-    name: string;
-    email: string;
-    avatar?: string;
-  } | null>(null);
+  const { user, isAuthenticated, isLoading } = useAuth();
 
-  const handleLogin = (provider: string) => {
-    console.log("Login with:", provider);
-    setUser({
-      name: "Alex Chen",
-      email: "alex@example.com",
-    });
-    setIsAuthenticated(true);
-  };
-
-  const handleLogout = () => {
-    console.log("Logout");
-    setUser(null);
-    setIsAuthenticated(false);
-  };
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
 
   return (
     <Switch>
       <Route path="/">
-        {isAuthenticated ? (
-          <DashboardPage user={user || undefined} onLogout={handleLogout} />
+        {isAuthenticated && user ? (
+          <DashboardPage
+            user={{
+              name: [user.firstName, user.lastName].filter(Boolean).join(" ") || "User",
+              email: user.email || "",
+              avatar: user.profileImageUrl || undefined,
+            }}
+            onLogout={() => {
+              window.location.href = "/api/logout";
+            }}
+          />
         ) : (
-          <LoginPage onLogin={handleLogin} />
+          <LoginPage
+            onLogin={() => {
+              window.location.href = "/api/login";
+            }}
+          />
         )}
       </Route>
       <Route component={NotFound} />
