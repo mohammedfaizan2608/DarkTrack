@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
+import { generateSecurityRecommendations } from "./openai";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup Replit Auth
@@ -45,7 +46,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const riskScore = calculateRiskScore(breaches);
       
       // Get AI recommendations
-      const aiRecommendations = await generateAIRecommendations(breaches, riskScore);
+      const aiRecommendations = await generateSecurityRecommendations(breaches, riskScore);
 
       // Save scan results
       const scan = await storage.createScan({
@@ -126,44 +127,4 @@ function calculateRiskScore(breaches: any[]): number {
   if (hasSensitiveData) score += 30;
   
   return Math.min(score, 100);
-}
-
-// Generate AI-powered recommendations (placeholder for now)
-async function generateAIRecommendations(breaches: any[], riskScore: number) {
-  const recommendations = [];
-
-  if (breaches.length > 0) {
-    const hasPasswords = breaches.some(b => 
-      b.DataClasses?.some((dc: string) => dc.toLowerCase().includes("password"))
-    );
-
-    if (hasPasswords) {
-      recommendations.push({
-        title: "Enable Two-Factor Authentication",
-        description: `Your email was found in ${breaches.length} breach${breaches.length > 1 ? 'es' : ''}. Risk level: ${riskScore > 70 ? 'High' : riskScore > 40 ? 'Medium' : 'Low'}. Immediate action required.`,
-        priority: riskScore > 70 ? "high" : "medium" as const,
-        steps: [
-          "Go to your email provider's security settings",
-          "Enable 2FA using an authenticator app (Google Authenticator, Authy)",
-          "Save backup codes in a secure location",
-          "Remove any unused app passwords",
-        ],
-      });
-    }
-
-    if (breaches.length >= 2) {
-      recommendations.push({
-        title: "Update Weak Passwords",
-        description: "Pattern analysis detected potentially compromised passwords on multiple accounts.",
-        priority: "medium" as const,
-        steps: [
-          "Use a password manager to generate strong passwords",
-          "Update passwords for all affected services",
-          "Ensure each password is unique (no reuse)",
-        ],
-      });
-    }
-  }
-
-  return recommendations;
 }
