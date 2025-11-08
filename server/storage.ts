@@ -33,7 +33,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createScan(insertScan: InsertScan): Promise<Scan> {
-    const [scan] = await db.insert(scans).values(insertScan).returning();
+    const scanData = {
+      ...insertScan,
+      breaches: insertScan.breaches as any,
+      aiRecommendations: insertScan.aiRecommendations as any,
+    };
+    const [scan] = await db.insert(scans).values(scanData).returning();
     return scan;
   }
 

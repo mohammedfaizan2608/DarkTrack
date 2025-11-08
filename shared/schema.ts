@@ -31,7 +31,7 @@ export const scans = pgTable("scans", {
   email: text("email").notNull(),
   breachCount: integer("breach_count").notNull().default(0),
   riskScore: integer("risk_score").notNull().default(0),
-  breaches: jsonb("breaches").notNull().$type<Array<{
+  breaches: jsonb("breaches").notNull().default([]).$type<Array<{
     name: string;
     domain: string;
     breachDate: string;
@@ -39,7 +39,7 @@ export const scans = pgTable("scans", {
     pwnCount: number;
     description: string;
   }>>(),
-  aiRecommendations: jsonb("ai_recommendations").$type<Array<{
+  aiRecommendations: jsonb("ai_recommendations").default([]).$type<Array<{
     title: string;
     description: string;
     priority: "high" | "medium" | "low";
