@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { queryClient } from "@/lib/queryClient";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { useToast } from "@/hooks/use-toast";
 import Header from "@/components/Header";
@@ -27,13 +27,20 @@ export default function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const [currentScan, setCurrentScan] = useState<Scan | null>(null);
 
   const scanMutation = useMutation({
-    mutationFn: async (email: string) => {
-      const response = await apiRequest("/api/scan", {
+    mutationFn: async (email: string): Promise<Scan> => {
+      const response = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
+        credentials: "include",
       });
-      return response;
+      
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(`${response.status}: ${text}`);
+      }
+      
+      return await response.json();
     },
     onSuccess: (data: Scan) => {
       setCurrentScan(data);
@@ -69,7 +76,10 @@ export default function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
   const hasScanned = !!currentScan;
   const breaches = currentScan?.breaches || [];
-  const aiRecommendations = currentScan?.aiRecommendations || [];
+  const aiRecommendations = (currentScan?.aiRecommendations || []).map((rec, idx) => ({
+    ...rec,
+    id: String(idx),
+  }));
   const riskScore = currentScan?.riskScore || 0;
   const breachCount = currentScan?.breachCount || 0;
 
